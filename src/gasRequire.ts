@@ -1,5 +1,5 @@
 import * as esbuild from 'esbuild'
-import { globSync, type Path } from 'glob'
+import { globSync, type GlobOptions, type Path } from 'glob'
 import * as vm from 'node:vm';
 import * as fs from 'node:fs';
 import * as acorn from 'acorn';
@@ -17,13 +17,15 @@ export function gasRequire<TMocks = {}>(directory: string, globalMocks?: TMocks 
   const context = vm.createContext(mocksObject)
 
   const filterFunction = options?.filter ? options.filter : defaultOptions.filter!;
-  const globOptions = options?.globOptions ? options.globOptions : {
+  // The caller's options are merged over these, so passing only `cwd` keeps absolute paths and the default ignore
+  const globOptions: GlobOptions = {
     cwd: process.cwd(),
     absolute: true,
     ignore: {
-      ignored: isNodeModules,
-      childrenIgnored: isNodeModules,
+      ignored: isTestFile,
+      childrenIgnored: isSkippedDirectory,
     },
+    ...options?.globOptions,
   }
 
   const files = globSync(`${directory}/**/*.{ts,js,gs}`, globOptions)
@@ -56,8 +58,12 @@ export function gasRequire<TMocks = {}>(directory: string, globalMocks?: TMocks 
     throw err;
   }
 }
-function isNodeModules(path: Path) {
-  return path.name === 'node_modules'
+// Tests kept next to the GAS files import their test framework, and GAS code can't contain imports
+function isTestFile(path: Path) {
+  return /\.(test|spec)\.(ts|js|gs)$/.test(path.name)
+}
+function isSkippedDirectory(path: Path) {
+  return path.name === 'node_modules' || path.name === '__tests__'
 }
 // Turns top-level const, let and class declarations into var, which makes them properties of the context.
 // Only var and function declarations become properties, and the context is what gasRequire returns.

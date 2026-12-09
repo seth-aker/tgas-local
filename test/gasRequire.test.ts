@@ -132,3 +132,39 @@ describe('enums', () => {
     expect(gLib.Color.Green).toBe(1)
   })
 })
+
+describe('globOptions', () => {
+  test('are merged with the defaults, so cwd alone still finds files and skips node_modules', () => {
+    fs.mkdirSync(path.join(root, 'node_modules'), { recursive: true })
+    fs.writeFileSync(path.join(root, 'a.ts'), 'function fromSource() { return 1 }')
+    fs.writeFileSync(path.join(root, 'node_modules', 'dep.ts'), 'function fromDependency() { return 2 }')
+
+    const gLib = gasRequire('.', undefined, { fileOrder: 'filesystem', globOptions: { fs: fs as never, cwd: root } })
+
+    expect(gLib.fromSource()).toBe(1)
+    expect(gLib.fromDependency).toBeUndefined()
+  })
+})
+
+describe('test files', () => {
+  test('next to the GAS files are not loaded', () => {
+    const gLib = load({
+      'Code.ts': 'function add(a: number, b: number) { return a + b }',
+      'Code.test.ts': "import { test } from 'vitest'\nfunction fromTest() {}",
+      'Code.spec.js': "import { test } from 'vitest'\nfunction fromSpec() {}",
+      '__tests__/helpers.ts': "import { vi } from 'vitest'\nfunction fromTestsFolder() {}",
+    })
+
+    expect(gLib.add(1, 2)).toBe(3)
+    expect(gLib.fromTest).toBeUndefined()
+    expect(gLib.fromSpec).toBeUndefined()
+    expect(gLib.fromTestsFolder).toBeUndefined()
+  })
+
+  test('are only matched by .test. or .spec. in the name', () => {
+    const gLib = load({ 'test.ts': 'function fromTestTs() { return 1 }', 'latest.ts': 'function fromLatest() { return 2 }' })
+
+    expect(gLib.fromTestTs()).toBe(1)
+    expect(gLib.fromLatest()).toBe(2)
+  })
+})

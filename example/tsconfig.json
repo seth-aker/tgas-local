@@ -10,7 +10,7 @@
     "sourceMap": true,
     "declaration": true,
     "declarationMap": true,
-
+    "types": ["google-apps-script"],
 
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,

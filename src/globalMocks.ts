@@ -1,3 +1,5 @@
+/// <reference types="google-apps-script" preserve="true" />
+
 import { mimeTypeMock } from "./constants.js";
 
 export type PartialDeep<T> =

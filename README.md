@@ -20,6 +20,15 @@ tgas-local depends on esbuild, which pnpm blocks from running its install script
 allowBuilds:
   esbuild: true
 ```
+### TypeScript setup
+Since TypeScript 6, `@types` packages are only loaded when they are listed in `types`, so add `google-apps-script` to the `compilerOptions` of your `tsconfig.json`. Without it, the Apps Script globals in your GAS files are type errors.
+```json
+{
+  "compilerOptions": {
+    "types": ["google-apps-script"]
+  }
+}
+```
 ### Optional Plugin
 [This plugin](https://github.com/seth-aker/typescript-plugin-tgas-local) adds type checking for the return object from `gasRequire()`. It needs TypeScript 6.0, as TypeScript 7 doesn't support language service plugins.
 ```
@@ -75,27 +84,33 @@ declare module 'tgas-local' {
 
 ## Filtering
 ### Simple file exclusion
-```javascript
-// Use the options object to pass a filter function that will filter any unwanted files
-// Note: gasRequire is already setup to only read files with the extentions: .ts, .js, .gs
+```typescript
+// Use the options object to pass a filter function. A file is loaded when the filter returns true.
+// Paths are absolute, so match on the end of the path.
+// Note: gasRequire only reads files with the extensions .ts, .js and .gs, and skips test files (see below)
 const options = {
-  filter: (filePath: string) => {
-    return filePath === "some-file-to-not-include.ts"
-  }
+  filter: (filePath: string | Path) => !String(filePath).endsWith('some-file-to-not-include.ts')
 }
 const gLib = gasRequire('./appscript-directory', mockServices, options)
 ```
+`Path` is the `glob` package's path type: `import type { Path } from 'glob'`. If you write the filter inline in the `gasRequire` call, you can leave out the parameter type.
 ### Custom Glob options
 ```javascript
 // Accepts any valid parameter of the GlobOptions object from the node-glob library.
+// These are merged over the defaults: { cwd: process.cwd(), absolute: true, ignore: <see below> }
 const options = {
   globOptions: {
     cwd: './some-other-dir',
-    absolute: true
     // ...etc
   }
 }
 ```
+### Skipped files
+By default, gasRequire skips:
+- `node_modules` and `__tests__` folders
+- test files named `*.test.*` or `*.spec.*`, so tests kept next to your GAS files aren't loaded as GAS code
+
+Setting `ignore` in `globOptions` replaces these defaults.
 
 ## Contributing
 Pull requests are welcome! I am always open to collaboration. 
