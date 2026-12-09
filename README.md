@@ -15,8 +15,13 @@ npm i -D tgas-local @types/google-apps-script
 ```
 pnpm i -D tgas-local @types/google-apps-script
 ```
+tgas-local depends on esbuild, which pnpm blocks from running its install script by default. To allow it, add this to your `pnpm-workspace.yaml`:
+```yaml
+allowBuilds:
+  esbuild: true
+```
 ### Optional Plugin
-[This plugin](https://github.com/seth-aker/typescript-plugin-tgas-local) adds type checking for the return object from `gasRequire()`
+[This plugin](https://github.com/seth-aker/typescript-plugin-tgas-local) adds type checking for the return object from `gasRequire()`. It needs TypeScript 6.0, as TypeScript 7 doesn't support language service plugins.
 ```
 pnpm i -D typescript-plugin-tgas-local
 ```
@@ -47,20 +52,25 @@ gLib.yourAppsScriptFunction()
 ```
 
 ## Mocking Google Services
-```javascript
-import { type IGlobalMocksObject, gasRequire } from 'tgas-local'
+```typescript
+import { gasRequire } from 'tgas-local'
 
-// Create an object that mocks the functions of an Apps Script Service
-const mockServices: IGlobalMocksObject = {
+// Mock only the parts of a service that your code uses
+const gLib = gasRequire('./appsscript-directory', {
   UrlFetchApp: {
-    fetch: () => "fetch called!",
-    fetchAll: () => "fetchAll called!"
+    fetch: () => ({ getContentText: () => 'fetch called!' })
+  }
+})
+
+gLib.UrlFetchApp.fetch() // returns the mock response
+```
+A mock can only have properties that the real service has, so a misspelled name is a type error, including on objects returned by its functions. To mock something else, such as a library your project uses, add it to `IGlobalMocksObject`:
+```typescript
+declare module 'tgas-local' {
+  interface IGlobalMocksObject {
+    MyLibrary?: { doSomething: () => string }
   }
 }
-// pass it to gasRequire
-const gLib = gasRequire('./appsscript-directory', mockServices)
-
-gLib.UrlFetchApp.fetch() // returns the string "fetch called!"
 ```
 
 ## Filtering

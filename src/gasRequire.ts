@@ -1,14 +1,14 @@
 import * as esbuild from 'esbuild'
-import { globSync } from 'glob'
+import { globSync, type Path } from 'glob'
 import * as vm from 'node:vm';
 import * as fs from 'node:fs';
 import * as acorn from 'acorn';
 import { generate } from 'astring';
-import { DEFAULT_GLOBAL_MOCKS, type IGlobalMocksObject } from './globalMocks.js'
+import { DEFAULT_GLOBAL_MOCKS, type GasValidMocks } from './globalMocks.js'
 import { type IGasOptions, defaultOptions } from './options.js'
 import { sortFiles } from './sortFiles.js'
 
-export function gasRequire(directory: string, globalMocks?: IGlobalMocksObject, options?: IGasOptions) {
+export function gasRequire<TMocks = {}>(directory: string, globalMocks?: TMocks & GasValidMocks<TMocks>, options?: IGasOptions) {
   const mocksObject = {
     ...DEFAULT_GLOBAL_MOCKS,
     ...globalMocks,
@@ -19,7 +19,11 @@ export function gasRequire(directory: string, globalMocks?: IGlobalMocksObject, 
   const filterFunction = options?.filter ? options.filter : defaultOptions.filter!;
   const globOptions = options?.globOptions ? options.globOptions : {
     cwd: process.cwd(),
-    absolute: true
+    absolute: true,
+    ignore: {
+      ignored: isNodeModules,
+      childrenIgnored: isNodeModules,
+    },
   }
 
   const files = globSync(`${directory}/**/*.{ts,js,gs}`, globOptions)
@@ -40,7 +44,7 @@ export function gasRequire(directory: string, globalMocks?: IGlobalMocksObject, 
       format: 'esm',
       target: 'es2020'
     })
-    const jsFiles = transformConstAndLet(code);
+    const jsFiles = makeDeclarationsGlobal(code);
 
     vm.runInContext(jsFiles, context, {
       filename: 'local-gas.js'
@@ -52,18 +56,43 @@ export function gasRequire(directory: string, globalMocks?: IGlobalMocksObject, 
     throw err;
   }
 }
-// transforms const and let variable declarations to var, which makes them globally available
-// this mirrors how GAS works across files in the same project.
-function transformConstAndLet(code: string): string {
+function isNodeModules(path: Path) {
+  return path.name === 'node_modules'
+}
+// Turns top-level const, let and class declarations into var, which makes them properties of the context.
+// Only var and function declarations become properties, and the context is what gasRequire returns.
+// All of these are visible across files in GAS, so this mirrors how GAS works.
+function makeDeclarationsGlobal(code: string): string {
   const ast = acorn.parse(code, {
-    // keep in sync with esbuild
-    sourceType: 'module',
+    // GAS code is a script, so a function can be declared twice, and the last one wins. As a module, that is an error.
+    sourceType: 'script',
     ecmaVersion: 2020,
   });
-  for (const node of ast.body) {
+  ast.body = ast.body.map(node => {
     if (node.type === 'VariableDeclaration') {
       node.kind = 'var'
     }
-  }
+    if (node.type === 'ClassDeclaration') {
+      return classDeclarationToVar(node)
+    }
+    return node
+  })
   return generate(ast);
+}
+// class Foo {} becomes var Foo = class Foo {}, which keeps the class's name and its references to itself.
+function classDeclarationToVar(node: acorn.Class & { type: 'ClassDeclaration', id: acorn.Identifier }): acorn.VariableDeclaration {
+  const { start, end } = node
+  return {
+    type: 'VariableDeclaration',
+    kind: 'var',
+    start,
+    end,
+    declarations: [{
+      type: 'VariableDeclarator',
+      id: node.id,
+      init: { ...node, type: 'ClassExpression' },
+      start,
+      end,
+    }],
+  }
 }

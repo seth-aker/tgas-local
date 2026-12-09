@@ -5,6 +5,7 @@
     "module": "nodenext",
     "target": "esnext",
     "outDir": "./dist",
+    "rootDir": ".",
 
     "sourceMap": true,
     "declaration": true,
